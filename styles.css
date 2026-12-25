@@ -1063,3 +1063,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 @media (max-width: 380px) {
   .brand .brand-sub { display: none; }
 }
+
+/* ---------------- mobile safe areas (notch / Android edge-to-edge) ---------------- */
+@supports (padding: env(safe-area-inset-top)) {
+  .app {
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: calc(var(--pad-x) + env(safe-area-inset-left, 0px));
+    padding-right: calc(var(--pad-x) + env(safe-area-inset-right, 0px));
+  }
+}
