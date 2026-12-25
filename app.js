@@ -18,12 +18,15 @@
     stats: "ultronStatsV1",
     chat: "ultronChatV1",
     weather: "ultronWeatherV1",
-    notifications: "ultronNotifV1"
+    notifications: "ultronNotifV1",
+    setup: "ultronSetupV1"
   };
 
   var DEFAULTS = {
-    owner: "Sujyoth",
-    location: { name: "Hyderabad, India", code: "HYD", latitude: 17.385, longitude: 78.4867, timezone: "Asia/Kolkata" },
+    // Generic out of the box: no name or city is baked in. The welcome dialog on
+    // first run (and Settings → Operator) fills these in and keeps them in this browser.
+    owner: "",
+    location: { name: "", code: "", latitude: null, longitude: null, timezone: "auto" },
     provider: "gemini",
     gemini: { apiKey: "", model: "gemini-3.1-flash-lite", fallbackModels: ["gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash"] },
     ollama: { baseUrl: "http://127.0.0.1:11434", model: "qwen3.5:4b" },
@@ -232,7 +235,9 @@
     setOpenaiUrl: $("setOpenaiUrl"), setOpenaiModel: $("setOpenaiModel"), setOpenaiKey: $("setOpenaiKey"),
     setVoiceLang: $("setVoiceLang"), setSpeak: $("setSpeak"), setChime: $("setChime"), setNotify: $("setNotify"),
     tileEditor: $("tileEditor"), linkEditor: $("linkEditor"), addTileBtn: $("addTileBtn"), addLinkBtn: $("addLinkBtn"),
-    setAddonLauncher: $("setAddonLauncher"), setAddonQuick: $("setAddonQuick")
+    setAddonLauncher: $("setAddonLauncher"), setAddonQuick: $("setAddonQuick"),
+    setupDialog: $("setupDialog"), setupForm: $("setupForm"), setupName: $("setupName"), setupCity: $("setupCity"),
+    setupHint: $("setupHint"), setupSkipBtn: $("setupSkipBtn")
   };
 
   /* ------------------------------------------------------------------
@@ -348,11 +353,17 @@
   }
 
   var weatherPending = null;
+  function hasLocation() {
+    var l = cfg.location || {};
+    return l.latitude != null && l.longitude != null && l.latitude !== "" && l.longitude !== "" &&
+      isFinite(Number(l.latitude)) && isFinite(Number(l.longitude)) && Math.abs(Number(l.latitude)) <= 90 && Math.abs(Number(l.longitude)) <= 180;
+  }
   function weatherFresh() {
     var w = state.weather;
-    return !!(w && w.lat === cfg.location.latitude && w.lon === cfg.location.longitude && (Date.now() - w.fetchedAt) < cfg.weatherRefreshMinutes * 60000);
+    return !!(hasLocation() && w && w.lat === Number(cfg.location.latitude) && w.lon === Number(cfg.location.longitude) && (Date.now() - w.fetchedAt) < cfg.weatherRefreshMinutes * 60000);
   }
   function ensureWeather(force) {
+    if (!hasLocation()) { renderWeather(); return Promise.resolve(null); }
     if (!force && weatherFresh()) { renderWeather(); return Promise.resolve(state.weather); }
     if (weatherPending) return weatherPending;
     var loc = cfg.location;
@@ -363,7 +374,7 @@
       var c = data && data.current;
       if (!c) throw new Error("No current weather in response");
       state.weather = {
-        fetchedAt: Date.now(), lat: loc.latitude, lon: loc.longitude,
+        fetchedAt: Date.now(), lat: Number(loc.latitude), lon: Number(loc.longitude),
         temp: Math.round(c.temperature_2m), feels: Math.round(c.apparent_temperature),
         humidity: Math.round(c.relative_humidity_2m), wind: Math.round(c.wind_speed_10m),
         code: c.weather_code
@@ -387,6 +398,16 @@
   }
   function renderWeather() {
     var w = state.weather, fresh = weatherFresh();
+    if (!hasLocation()) {
+      el.weatherIcon.innerHTML = weatherSvg("partly");
+      el.weatherTemp.textContent = "--";
+      el.weatherDesc.textContent = "Set your city in Settings to see local weather";
+      el.weatherFeels.textContent = "--";
+      el.weatherHumidity.textContent = "--%";
+      el.weatherPillText.textContent = "SET LOCATION";
+      el.weatherPillText.parentElement.title = "No city set yet · click to choose one in Settings";
+      return;
+    }
     if (!w) {
       el.weatherIcon.innerHTML = weatherSvg("cloudy");
       el.weatherTemp.textContent = "--";
@@ -1953,6 +1974,7 @@
     return "It is " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + " on " + d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + ".";
   }
   function weatherReply() {
+    if (!hasLocation()) return "I do not know which city you are in yet. Open the gear icon → Operator (or say \"open settings\") and pick your city, then ask me again.";
     var line = weatherLine();
     if (line) return line + (state.weather.wind != null ? " Wind is about " + state.weather.wind + " kilometres per hour." : "");
     return "I could not reach the weather service just now. Check your connection, then tap the weather pill in the top bar to retry.";
@@ -1965,7 +1987,7 @@
     var pend = pendingTasks();
     var parts = [];
     parts.push(greetingLine() + ", " + name + ". Here is your briefing for " + new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }) + ".");
-    parts.push(weatherLine() || "Weather data is not available right now.");
+    parts.push(weatherLine() || (hasLocation() ? "Weather data is not available right now." : "No city is set yet, so there is no local weather to report - add yours in Settings."));
     if (st.active) parts.push("Right now: **" + st.active.title + "** (since " + st.active.time + ").");
     if (st.next) parts.push("Up next at " + st.next.time + ": **" + st.next.title + "** - " + countdownText(parseHM(st.next.time) - st.nowMin).toLowerCase().replace("in ", "in ") + ".");
     else if (!st.active) parts.push("Nothing else is on the agenda today.");
@@ -2254,7 +2276,7 @@
       "When the user asks about their day, tasks, weather, or time, rely on the LIVE SNAPSHOT below and say plainly when something is not recorded.",
       "You cannot directly change the dashboard. If the user asks you to add a task, schedule a block, set a timer, open a link or play something, give them the exact short command to type or say (for example: 'add task ...', 'add block Deep work at 14:00', 'start a 25 minute focus session', 'open youtube', 'search for ...'). Local commands always work, even offline.",
       "Never invent personal data. Keep answers self-contained.",
-      "LIVE SNAPSHOT - date: " + now.toDateString() + "; local time: " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + "; location: " + cfg.location.name + ".",
+      "LIVE SNAPSHOT - date: " + now.toDateString() + "; local time: " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + "; location: " + (hasLocation() && cfg.location.name ? cfg.location.name : "not set") + ".",
       "Weather now: " + (w || "unavailable") ,
       "Agenda today: " + (agendaTxt || "nothing scheduled") + ".",
       "Tasks: " + doneCount + " of " + state.tasks.length + " done. Pending: " + (pend || "none") + ".",
@@ -2777,10 +2799,65 @@
     if (el.quickGrid) el.quickGrid.hidden = a.quickCommands === false;
   }
 
+  /* ---- welcome / first-run setup: the dashboard starts generic and asks for name + city once ---- */
+  function setupSeen() { return load(KEY.setup, false) === true; }
+  function maybeOpenSetup() {
+    if (setupSeen()) return;
+    if (!el.setupDialog || typeof el.setupDialog.showModal !== "function") { save(KEY.setup, true); return; }
+    el.setupName.value = cfg.owner || "";
+    el.setupCity.value = cfg.location.name || "";
+    el.setupHint.textContent = "The city is looked up with Open-Meteo (no account) and saved only in this browser. Leave both blank to start with generic defaults.";
+    el.setupDialog.showModal();
+  }
+  function finishSetup() {
+    save(KEY.setup, true);
+    try { if (el.setupDialog.close) el.setupDialog.close(); else el.setupDialog.removeAttribute("open"); } catch (e) {}
+  }
+  function skipSetup() {
+    finishSetup();
+    toast("Starting with generic defaults. Change anything from the gear icon.");
+  }
+  function saveSetup(e) {
+    if (e) e.preventDefault();
+    var name = el.setupName.value.trim().slice(0, 40);
+    var city = el.setupCity.value.trim().slice(0, 60);
+    var prevLoc = { latitude: cfg.location.latitude, longitude: cfg.location.longitude };
+    cfg.owner = name || DEFAULTS.owner;
+    if (!city) {
+      persistConfig();
+      finishSetup();
+      applyConfigChange(prevLoc);
+      toast(name ? "Welcome, " + name + "." : "Welcome. You can set your name and city any time from the gear icon.");
+      return;
+    }
+    el.setupHint.textContent = "Looking up " + city + "...";
+    fetchWithTimeout("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(city) + "&count=1&language=en&format=json", {}, 8000)
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var hit = data && data.results && data.results[0];
+        if (!hit) {
+          persistConfig();
+          applyConfigChange(prevLoc);
+          el.setupHint.textContent = 'I could not find "' + city + '". Try a nearby larger town, or skip and pick it later in Settings.';
+          return;
+        }
+        var code = String(hit.country_code || "WX").toUpperCase().slice(0, 3);
+        var region = [hit.admin1, hit.country].filter(Boolean).filter(function (v, i, a) { return a.indexOf(v) === i; }).join(", ");
+        cfg.location = { name: hit.name + (region ? ", " + region : ""), code: code, latitude: Number(hit.latitude), longitude: Number(hit.longitude), timezone: hit.timezone || "auto" };
+        persistConfig();
+        finishSetup();
+        applyConfigChange(prevLoc);
+        toast("Welcome" + (name ? ", " + name : "") + ". Weather is set for " + hit.name + ".");
+      })
+      .catch(function () {
+        el.setupHint.textContent = "Could not reach the city lookup. Check your connection and try again, or skip and set it later in Settings.";
+      });
+  }
+
   function populateSettings() {
     el.setName.value = cfg.owner || "";
     el.citySearch.value = cfg.location.name || "";
-    settingsCity = { name: cfg.location.name, code: cfg.location.code || "WX", latitude: Number(cfg.location.latitude), longitude: Number(cfg.location.longitude), timezone: cfg.location.timezone || "auto" };
+    settingsCity = hasLocation() ? { name: cfg.location.name, code: cfg.location.code || "WX", latitude: Number(cfg.location.latitude), longitude: Number(cfg.location.longitude), timezone: cfg.location.timezone || "auto" } : null;
     el.setProvider.value = cfg.provider || "gemini";
     syncProviderBlocks();
     el.setGeminiKey.value = (cfg.gemini && cfg.gemini.apiKey) || "";
@@ -2903,7 +2980,7 @@
       launcher: el.setAddonLauncher ? !!el.setAddonLauncher.checked : true,
       quickCommands: el.setAddonQuick ? !!el.setAddonQuick.checked : true
     };
-    if (settingsCity && isFinite(settingsCity.latitude) && isFinite(settingsCity.longitude)) {
+    if (settingsCity && settingsCity.latitude != null && settingsCity.longitude != null && isFinite(Number(settingsCity.latitude)) && isFinite(Number(settingsCity.longitude))) {
       var code = (settingsCity.code || "WX").toUpperCase().slice(0, 3);
       var parts = String(settingsCity.name || cfg.location.name).split(",").map(function (s) { return s.trim(); }).filter(Boolean);
       next.location = {
@@ -2991,6 +3068,11 @@
     /* top bar */
     el.weatherPill = document.querySelector(".weather-pill");
     el.weatherPill.addEventListener("click", function () {
+      if (!hasLocation()) {
+        openSettings();
+        toast("Pick your city under Operator to turn on live weather.");
+        return;
+      }
       el.weatherPillText.textContent = (cfg.location.code || "WX") + " · ...";
       ensureWeather(true).then(function (w) {
         renderBriefing();
@@ -3222,6 +3304,13 @@
     el.settingsDialog.addEventListener("click", function (e) { if (e.target === el.settingsDialog) closeSettings(); });
     el.setProvider.addEventListener("change", function () { syncProviderBlocks(); });
 
+    /* welcome / first-run setup */
+    if (el.setupForm) {
+      el.setupForm.addEventListener("submit", saveSetup);
+      el.setupSkipBtn.addEventListener("click", skipSetup);
+      el.setupDialog.addEventListener("cancel", function (e) { e.preventDefault(); skipSetup(); });
+    }
+
     /* shortcuts & add-ons editors */
     if (el.addTileBtn) el.addTileBtn.addEventListener("click", function () {
       readTileEditor();
@@ -3326,6 +3415,7 @@
     updateConsoleSub();
     checkAiCore();
     ensureWeather(false);
+    maybeOpenSetup();
 
     /* local bridge: CPU / RAM / system polling every 2 s while the tab is visible */
     pollSystem();

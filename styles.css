@@ -720,6 +720,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   .edit-link .edit-btn { margin-left: auto; }
 }
 
+/* ---------------- first-run welcome dialog ---------------- */
+.setup-dialog { width: min(600px, calc(100vw - 24px)); }
+.setup-dialog .settings-body { padding-top: 14px; }
+.setup-dialog .settings-head { padding-right: 20px; }
+.setup-dialog .edit-intro { margin-bottom: 2px; }
+.setup-dialog .settings-section { border-bottom: 0; padding-bottom: 8px; }
+
 .caret { display: inline-block; width: 6px; height: 1.05em; margin-left: 3px; vertical-align: -0.15em; background: var(--accent); box-shadow: 0 0 8px rgba(255,86,72, .7); animation: blink .85s steps(2, start) infinite; }
 
 /* =================================================================

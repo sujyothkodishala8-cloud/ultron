@@ -380,6 +380,40 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <!-- ══════════════ WELCOME / FIRST-RUN SETUP ══════════════ -->
+  <dialog class="settings-dialog setup-dialog" id="setupDialog" aria-labelledby="setupTitle">
+    <form class="settings-form" id="setupForm" novalidate>
+      <header class="settings-head">
+        <div>
+          <span class="eyebrow">First-run setup</span>
+          <h2 id="setupTitle">Welcome to ULTRON</h2>
+        </div>
+      </header>
+      <div class="settings-body">
+        <p class="field-hint edit-intro">This dashboard starts generic — nothing is pre-filled about you. Tell me your name and city below, or skip and change them any time from the gear icon. Everything else (shortcuts, add-ons, AI provider) is in Settings too.</p>
+        <section class="settings-section">
+          <div class="field-grid two">
+            <label class="field">
+              <span>What should I call you?</span>
+              <input id="setupName" maxlength="40" autocomplete="off" placeholder="Your name (optional)">
+            </label>
+            <label class="field">
+              <span>City for weather</span>
+              <input id="setupCity" maxlength="60" autocomplete="off" placeholder="e.g. London, Mumbai, New York">
+            </label>
+          </div>
+          <p class="field-hint" id="setupHint">The city is looked up with Open-Meteo (no account) and saved only in this browser. Leave both blank to start with generic defaults.</p>
+        </section>
+      </div>
+      <footer class="settings-foot">
+        <button type="button" class="text-btn" id="setupSkipBtn">Skip for now</button>
+        <div class="foot-actions">
+          <button type="submit" class="primary-btn">Start</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
   <!-- ══════════════ SETTINGS ══════════════ -->
   <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
     <form class="settings-form" id="settingsForm" novalidate>

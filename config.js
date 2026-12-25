@@ -4,14 +4,20 @@
 // dashboard (recommended). Settings saved there live only in this browser
 // and override the values below.
 window.ULTRON_CONFIG = {
-  owner: "Sujyoth",
+  // Left blank on purpose so the dashboard stays generic for anyone who clones it.
+  // The welcome dialog asks for your name and city on first run; you can change
+  // them any time from the gear icon (Settings → Operator).
+  owner: "",
 
+  // Leave this blank and pick a city in the welcome dialog or Settings.
+  // To hard-code one, use the shape below:
+  // { name: "London, United Kingdom", code: "LON", latitude: 51.5072, longitude: -0.1276, timezone: "Europe/London" }
   location: {
-    name: "Hyderabad, India",
-    code: "HYD",
-    latitude: 17.385,
-    longitude: 78.4867,
-    timezone: "Asia/Kolkata"
+    name: "",
+    code: "",
+    latitude: null,
+    longitude: null,
+    timezone: "auto"
   },
 
   // "gemini"  -> Google Gemini through your own API key (free tier works)
@@ -48,6 +54,8 @@ window.ULTRON_CONFIG = {
 
   weatherRefreshMinutes: 20,
 
+  // Starter quick links — generic sites, none of them personal. Edit or remove
+  // them in the dashboard under Settings → Shortcuts & add-ons.
   quickLinks: {
     youtube: "https://www.youtube.com",
     github: "https://github.com",

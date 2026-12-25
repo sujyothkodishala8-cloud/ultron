@@ -37,6 +37,23 @@ the microphone.
 > Opening `index.html` directly by double-click mostly works too, but microphone access and
 > some AI endpoints are more reliable through `serve.py`.
 
+## First run - generic by default
+
+Nothing personal is baked in. `config.js` (and the built-in `DEFAULTS`) ship with **no name,
+no city, and only generic starter shortcuts** (plain sites like YouTube, GitHub, Gmail, Maps
+and Spotify). The first time you open the dashboard, a small **First-run setup** dialog asks
+what to call you and which city to use for weather - both optional:
+
+- Fill them in and press **Start** - the city is looked up with Open-Meteo (no account) and
+  stored only in this browser; or
+- press **Skip for now** to keep the fully generic defaults.
+
+Until a city is set, the weather tile reads `SET LOCATION`, clicking the weather pill opens
+Settings instead of fetching, and the `weather` / `brief me` replies say no city is set yet.
+The top-bar greeting uses "sir" when no name is given. You can change your name, city, AI
+provider, launcher tiles, quick links and add-ons any time from the **gear icon**; the setup
+answer itself is remembered per browser (`ultronSetupV1`) and **Reset to defaults** keeps it.
+
 ## Connect Gemini (default AI provider)
 
 1. Get a free API key from Google AI Studio: <https://aistudio.google.com/apikey>
