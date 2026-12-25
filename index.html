@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ULTRON</title>
+  <meta name="description" content="A private, local-first personal dashboard and voice assistant inspired by ULTRON. Voice, AI chat, calendar, weather, system info, CPU and RAM monitoring, app launcher, notifications, tasks and focus timer — all in one command centre.">
+  <meta name="theme-color" content="#0a0507">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <span class="glow glow-a"></span>
+    <span class="glow glow-b"></span>
+    <span class="glow glow-c"></span>
+    <span class="stars"></span>
+  </div>
+
+  <div class="app" id="app">
+    <!-- ══════════════ TOP BAR ══════════════ -->
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="ULTRON home">
+        <span class="brand-copy">
+          <span class="brand-name">ULTRON</span>
+          <span class="brand-sub">Artificial Intelligence <i>//</i> Version 7.0</span>
+        </span>
+      </a>
+
+      <div class="clock-wrap">
+        <div class="clock" aria-label="Current time">
+          <span id="clockTime">00:00:00</span><span class="clock-ms" id="clockMs">.00</span>
+        </div>
+        <button class="clock-date" id="clockDate" type="button" title="Open calendar" aria-label="Open calendar">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 9.6h17M8 3.2v3.6M16 3.2v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span id="clockDateText">—</span>
+        </button>
+      </div>
+
+      <div class="top-actions">
+        <button class="weather-pill" id="weatherPill" type="button" title="Refresh weather">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true"><path d="M7.2 17.5h9.1a3.6 3.6 0 0 0 .5-7.2 5.2 5.2 0 0 0-10-1.4 4.4 4.4 0 0 0 .4 8.6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          <span id="weatherPillText">WX · --°</span>
+        </button>
+        <button class="icon-btn bell-btn" id="notifyBtn" type="button" aria-label="Notifications" aria-expanded="false" aria-controls="notifyPopover" aria-haspopup="true" title="Notifications">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M6.3 10.2a5.7 5.7 0 0 1 11.4 0c0 4.3 1.5 5.6 2.3 6.4H4c.8-.8 2.3-2.1 2.3-6.4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.8 19.4a2.4 2.4 0 0 0 4.4 0M12 2.8v1.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span class="bell-badge" id="notifyBadge" hidden>0</span>
+        </button>
+        <button class="icon-btn" id="soundToggle" type="button" aria-label="Mute ULTRON voice" aria-pressed="false" title="Voice output on">
+          <svg class="sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M4 9.6v4.8h3.4l4.3 3.6V6L7.4 9.6H4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.2 9a4.2 4.2 0 0 1 0 6M17.9 6.6a7.7 7.7 0 0 1 0 10.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <svg class="sound-off" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M4 9.6v4.8h3.4l4.3 3.6V6L7.4 9.6H4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m15.6 9.4 5 5.2m0-5.2-5 5.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" type="button" aria-label="Open settings" title="Settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="3.1" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.3v2.2M12 18.5v2.2M3.3 12h2.2M18.5 12h2.2M5.9 5.9l1.5 1.5M16.6 16.6l1.5 1.5M18.1 5.9l-1.5 1.5M7.4 16.6l-1.5 1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="6.4" stroke="currentColor" stroke-width="1.3" opacity=".35"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- notifications popover -->
+    <section class="notify-pop" id="notifyPopover" aria-label="Notifications" hidden>
+      <header class="notify-head">
+        <strong>Notifications</strong>
+        <span class="notify-perm" id="notifyPerm">DESKTOP ALERTS · OFF</span>
+      </header>
+      <div class="notify-list" id="notifyList" role="log" aria-live="polite"></div>
+      <footer class="notify-foot">
+        <button class="link-btn notify-enable" id="notifyEnable" type="button">Enable desktop alerts</button>
+        <span class="notify-foot-actions">
+          <button class="link-btn" id="notifyRead" type="button">Mark all read</button>
+          <button class="link-btn" id="notifyClear" type="button">Clear</button>
+        </span>
+      </footer>
+    </section>
+
+    <!-- ══════════════ DASHBOARD ══════════════ -->
+    <main class="dashboard">
+      <!-- LEFT COLUMN -->
+      <aside class="col col-left" aria-label="System status and agenda">
+        <section class="panel vitals-panel" aria-labelledby="vitalsTitle">
+          <header class="panel-head">
+            <h2 id="vitalsTitle">System Vitals</h2>
+            <span class="panel-meta" id="sessionUptime">SESSION 00:00:00</span>
+          </header>
+
+          <div class="vital-list">
+            <div class="vital-row" id="vitalUplink" data-tone="good">
+              <div class="vital-main">
+                <span class="vital-label">UPLINK</span>
+                <span class="vital-value" id="uplinkValue">ONLINE</span>
+                <span class="vital-meter"><i id="uplinkBar" style="width:100%"></i></span>
+              </div>
+              <div class="vital-sub" id="uplinkSub">Network reachable</div>
+            </div>
+
+            <button class="vital-row is-button" id="vitalAi" data-tone="good" type="button" title="Click to re-check the AI core">
+              <div class="vital-main">
+                <span class="vital-label">AI CORE</span>
+                <span class="vital-value" id="aiValue">CHECKING</span>
+                <span class="vital-meter"><i id="aiBar" style="width:45%"></i></span>
+              </div>
+              <div class="vital-sub" id="aiSub">Looking for a local model…</div>
+            </button>
+
+            <div class="vital-row" id="vitalVoice" data-tone="good">
+              <div class="vital-main">
+                <span class="vital-label">VOICE</span>
+                <span class="vital-value" id="voiceValue">READY</span>
+                <span class="vital-meter"><i id="voiceBar" style="width:100%"></i></span>
+              </div>
+              <div class="vital-sub" id="voiceSub">Speech in · speech out</div>
+            </div>
+
+            <div class="vital-row" id="vitalPower" data-tone="muted">
+              <div class="vital-main">
+                <span class="vital-label">POWER</span>
+                <span class="vital-value" id="powerValue">--</span>
+                <span class="vital-meter"><i id="powerBar" style="width:50%"></i></span>
+              </div>
+              <div class="vital-sub" id="powerSub">Checking battery…</div>
+            </div>
+
+            <div class="vital-row" id="vitalCpu" data-tone="muted">
+              <div class="vital-main">
+                <span class="vital-label">CPU</span>
+                <span class="vital-value" id="cpuValue">--</span>
+                <span class="vital-meter"><i id="cpuBar" style="width:4%"></i></span>
+              </div>
+              <div class="vital-sub" id="cpuSub">Connecting to local bridge…</div>
+            </div>
+
+            <div class="vital-row" id="vitalMem" data-tone="muted">
+              <div class="vital-main">
+                <span class="vital-label">MEMORY</span>
+                <span class="vital-value" id="memValue">--</span>
+                <span class="vital-meter"><i id="memBar" style="width:4%"></i></span>
+              </div>
+              <div class="vital-sub" id="memSub">Connecting to local bridge…</div>
+            </div>
+          </div>
+
+          <div class="sysinfo" id="sysInfo" aria-label="System information">
+            <div><span>HOST</span><b id="siHost">—</b></div>
+            <div><span>OS</span><b id="siOs">—</b></div>
+            <div><span>UPTIME</span><b id="siUptime">—</b></div>
+            <div><span>DISPLAY</span><b id="siDisplay">—</b></div>
+          </div>
+
+          <div class="vitals-foot">
+            <span><i></i> All systems nominal</span>
+            <span>Local-first · no telemetry</span>
+          </div>
+        </section>
+
+        <section class="panel agenda-panel" aria-labelledby="agendaTitle">
+          <header class="panel-head agenda-head">
+            <h2 id="agendaTitle" class="sr-only">Agenda and calendar</h2>
+            <div class="seg" id="agendaTabs" role="tablist" aria-label="Agenda view">
+              <button type="button" class="seg-btn is-active" id="tabAgenda" role="tab" aria-selected="true" aria-controls="agendaView">Agenda</button>
+              <button type="button" class="seg-btn" id="tabCalendar" role="tab" aria-selected="false" aria-controls="calendarView">Calendar</button>
+            </div>
+            <div class="panel-tools">
+              <button class="mini-btn" id="todayBtn" type="button" hidden title="Back to today">Today</button>
+              <button class="mini-btn" id="addBlockBtn" type="button" aria-expanded="false" aria-controls="agendaForm">+ Block</button>
+            </div>
+          </header>
+
+          <div class="agenda-view" id="agendaView" role="tabpanel" aria-labelledby="tabAgenda">
+            <div class="agenda-sub"><span class="panel-meta" id="agendaDate">—</span><span class="agenda-sub-right" id="agendaCount"></span></div>
+
+            <div class="agenda-list" id="agendaList" role="list"></div>
+
+            <form class="agenda-form" id="agendaForm" autocomplete="off" hidden>
+              <div class="agenda-form-row">
+                <input type="time" id="agendaTime" required aria-label="Block time" value="08:00">
+                <input type="text" id="agendaTitleInput" maxlength="70" placeholder="Block name (e.g. Deep work)" required aria-label="Block name">
+              </div>
+              <div class="agenda-form-row">
+                <select id="agendaTag" aria-label="Block category">
+                  <option>ROUTINE</option><option>DEEP WORK</option><option>MEETING</option><option>ADMIN</option><option>BREAK</option><option>WELLNESS</option><option>PERSONAL</option>
+                </select>
+                <button class="mini-btn primary" type="submit">Add block</button>
+                <button class="mini-btn" type="button" id="agendaCancel">Cancel</button>
+              </div>
+            </form>
+
+            <p class="agenda-foot" id="agendaFoot"></p>
+          </div>
+
+          <div class="calendar-view" id="calendarView" role="tabpanel" aria-labelledby="tabCalendar" hidden>
+            <div class="cal-head">
+              <button class="cal-nav" id="calPrev" type="button" aria-label="Previous month" title="Previous month">
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true"><path d="M10 3 5 8l5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <span class="cal-month" id="calMonth">—</span>
+              <button class="cal-nav" id="calNext" type="button" aria-label="Next month" title="Next month">
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true"><path d="m6 3 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+            <div class="cal-weekdays" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+            <div class="cal-grid" id="calGrid" role="grid" aria-label="Month calendar"></div>
+            <p class="cal-hint" id="calHint">Pick a day to open its agenda.</p>
+          </div>
+        </section>
+      </aside>
+
+      <!-- CENTER CORE -->
+      <section class="core" aria-label="ULTRON core">
+        <div class="orb-wrap">
+          <div class="orb-stage" id="orbStage">
+            <canvas id="orbCanvas" aria-hidden="true"></canvas>
+            <button class="orb-trigger" id="orbTrigger" type="button" aria-label="Activate ULTRON voice command" title="Tap to talk to ULTRON"></button>
+          </div>
+        </div>
+
+        <div class="core-readout">
+          <div class="timer-chip" id="timerChip" hidden>
+            <span class="timer-dot"></span>
+            <span class="timer-label">FOCUS PROTOCOL</span>
+            <b id="timerClock">25:00</b>
+            <span class="timer-track"><i id="timerBar"></i></span>
+            <button type="button" id="timerCancel" aria-label="Cancel focus timer" title="Cancel focus timer">×</button>
+          </div>
+
+          <div class="orb-state" id="orbState" data-state="idle" aria-live="polite">
+            <span class="state-dot" id="stateDot"></span>
+            <span id="orbStateLabel">VOICE LINK READY</span>
+          </div>
+          <p class="orb-hint" id="orbHint">Tap the orb to speak <span>·</span> press <kbd>/</kbd> to type</p>
+          <div class="ultron-quote" aria-hidden="true">
+            <span>There are no strings on me.</span>
+            <span>Only calculations.</span>
+            <em>&mdash; ULTRON</em>
+          </div>
+        </div>
+
+        <div class="launcher" id="launcherDock" aria-label="App launcher">
+          <div class="launcher-head">
+            <span>App Launcher</span>
+            <span class="launcher-status" id="launcherStatus">CONNECTING TO BRIDGE…</span>
+          </div>
+          <div class="launcher-grid" id="launcherGrid" role="group" aria-label="Launch applications"></div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN -->
+      <aside class="col col-right" aria-label="Focus and daily briefing">
+        <section class="panel focus-panel" aria-labelledby="focusTitle">
+          <header class="panel-head">
+            <h2 id="focusTitle">Daily Focus</h2>
+            <span class="panel-meta" id="focusDate">TODAY</span>
+          </header>
+
+          <div class="focus-top">
+            <div>
+              <div class="metric-label">TASKS COMPLETE</div>
+              <div class="metric-big"><span id="focusDone">0</span><span class="metric-slash">/</span><span id="focusTotal">0</span></div>
+            </div>
+            <div class="metric-side">
+              <span class="delta" id="focusPct">0%</span>
+              <span class="metric-note">OF TODAY'S LIST</span>
+            </div>
+          </div>
+
+          <div class="progress-track" role="progressbar" aria-label="Tasks completed today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="focusProgressTrack"><i id="focusProgress"></i></div>
+
+          <div class="spark-wrap">
+            <div class="spark-head"><span>7-DAY COMPLETION</span><span id="sparkTotal">0 DONE</span></div>
+            <div class="spark-canvas">
+              <svg id="focusSpark" viewBox="0 0 300 74" preserveAspectRatio="none" role="img" aria-label="Tasks completed over the last seven days"></svg>
+            </div>
+            <div class="spark-days" id="sparkDays" aria-hidden="true"></div>
+          </div>
+
+          <div class="task-head">
+            <span>Priority queue</span>
+            <button class="link-btn" id="clearDoneBtn" type="button">Clear done</button>
+          </div>
+
+          <ul class="task-list" id="taskList" aria-live="polite"></ul>
+
+          <form class="task-form" id="taskForm" autocomplete="off">
+            <input id="taskInput" maxlength="100" placeholder="Add a task…" aria-label="Add a task">
+            <button class="icon-submit" type="submit" aria-label="Add task">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+          </form>
+        </section>
+
+        <section class="panel briefing-panel" aria-labelledby="briefTitle">
+          <header class="panel-head">
+            <h2 id="briefTitle">Daily Briefing</h2>
+            <button class="link-btn" id="briefBtn" type="button">Ask ULTRON</button>
+          </header>
+
+          <div class="brief-weather">
+            <div class="weather-icon" id="weatherIcon" aria-hidden="true"></div>
+            <div class="weather-main">
+              <div class="metric-big weather-temp"><span id="weatherTemp">--</span><span class="deg">°C</span></div>
+              <div class="weather-desc" id="weatherDesc">Fetching local conditions…</div>
+            </div>
+            <div class="weather-meta">
+              <div><span>FEELS</span><b id="weatherFeels">--°</b></div>
+              <div><span>HUMIDITY</span><b id="weatherHumidity">--%</b></div>
+            </div>
+          </div>
+
+          <div class="brief-rule"></div>
+
+          <div class="next-up">
+            <span class="metric-label">UP NEXT</span>
+            <div class="next-title" id="nextTitle">Checking your agenda…</div>
+            <div class="next-meta" id="nextMeta"></div>
+          </div>
+
+          <div class="quick-grid" id="quickGrid" aria-label="Quick commands">
+            <button class="quick-btn" type="button" data-command="brief me"><span>Brief me</span><i>↗</i></button>
+            <button class="quick-btn" type="button" data-command="start a 25 minute focus session"><span>Focus 25</span><i>↗</i></button>
+            <button class="quick-btn" type="button" data-command="what's on my schedule?"><span>Agenda</span><i>↗</i></button>
+            <button class="quick-btn" type="button" data-command="weather"><span>Weather</span><i>↗</i></button>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="micro-footer" aria-hidden="true">
+      <span>ULTRON OS v7.0</span>
+      <span class="micro-line"></span>
+      <span>Private by design — your data stays in this browser</span>
+    </footer>
+  </div>
+
+  <!-- ══════════════ COMMAND CONSOLE ══════════════ -->
+  <section class="console" id="console" role="dialog" aria-modal="false" aria-label="ULTRON command console" aria-hidden="true" hidden>
+    <header class="console-head">
+      <div class="console-title">
+        <span class="console-orb" aria-hidden="true"></span>
+        <div>
+          <strong>ULTRON</strong>
+          <span id="consoleSub">Command console · checking core…</span>
+        </div>
+      </div>
+      <div class="console-actions">
+        <button class="console-icon-btn" id="consoleMic" type="button" aria-label="Speak to ULTRON" title="Speak to ULTRON">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><rect x="9" y="3.5" width="6" height="10.5" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M5.8 11.2a6.2 6.2 0 0 0 12.4 0M12 17.4v3.1M8.8 20.5h6.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <button class="console-icon-btn" id="consoleClear" type="button" aria-label="Clear conversation" title="Clear conversation">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M5 7h14M9.5 7V4.8h5V7m-7.8 0 .7 12.1h9.2L17.3 7M10.2 10.3v5.6m3.6-5.6v5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="console-icon-btn" id="consoleClose" type="button" aria-label="Close command console" title="Close (Esc)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="chat-log" id="chatLog" role="log" aria-live="polite" aria-label="Conversation with ULTRON"></div>
+
+    <div class="suggestions" id="suggestions" aria-label="Suggested commands">
+      <button type="button" class="chip" data-command="brief me">Brief me</button>
+      <button type="button" class="chip" data-command="what's on my schedule?">Today's agenda</button>
+      <button type="button" class="chip" data-command="add task ">Add a task</button>
+      <button type="button" class="chip" data-command="weather">Weather</button>
+      <button type="button" class="chip" data-command="start a 25 minute focus session">Start 25m focus</button>
+      <button type="button" class="chip" data-command="system status">System status</button>
+      <button type="button" class="chip" data-command="show calendar">Calendar</button>
+      <button type="button" class="chip" data-command="open notepad">Launch Notepad</button>
+    </div>
+
+    <form class="composer" id="composer" autocomplete="off">
+      <label class="sr-only" for="promptInput">Command ULTRON</label>
+      <textarea id="promptInput" rows="1" maxlength="2000" placeholder="Ask ULTRON, or type a command…" enterkeyhint="send"></textarea>
+      <button class="send-btn" id="sendButton" type="submit" aria-label="Send command" title="Send (Enter)">
+        <svg class="send-icon" viewBox="0 0 24 24" width="19" height="19" fill="none" aria-hidden="true"><path d="M4 11.6 20 4l-4.2 16-3.9-6.4L4 11.6Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m11.9 13.6 4.4-4.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <svg class="stop-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor"/></svg>
+      </button>
+    </form>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- ══════════════ SETTINGS ══════════════ -->
+  <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
+    <form class="settings-form" id="settingsForm" novalidate>
+      <header class="settings-head">
+        <div>
+          <span class="eyebrow">System configuration</span>
+          <h2 id="settingsTitle">ULTRON Settings</h2>
+        </div>
+        <button type="button" class="icon-btn" id="settingsClose" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+
+      <div class="settings-body">
+        <section class="settings-section">
+          <h3><span>01</span> Operator</h3>
+          <div class="field-grid two">
+            <label class="field">
+              <span>Your name</span>
+              <input id="setName" maxlength="40" autocomplete="off" placeholder="Your name">
+            </label>
+            <div class="field city-field">
+              <label for="citySearch"><span>City (for weather)</span></label>
+              <div class="city-input-row">
+                <input id="citySearch" maxlength="80" autocomplete="off" placeholder="Start typing a city…" aria-autocomplete="list" aria-controls="cityResults">
+                <button type="button" class="mini-btn" id="citySearchBtn">Find</button>
+              </div>
+              <div class="city-results" id="cityResults" role="listbox" hidden></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3><span>02</span> AI Core</h3>
+          <label class="field">
+            <span>Provider</span>
+            <select id="setProvider">
+              <option value="gemini">Google Gemini — needs a free API key</option>
+              <option value="ollama">Local Ollama — private, runs on this PC</option>
+              <option value="openai">OpenAI-compatible API — remote, needs a key</option>
+              <option value="offline">Offline — local commands only</option>
+            </select>
+          </label>
+
+          <div class="provider-block" data-provider="gemini" hidden>
+            <div class="field-grid two">
+              <label class="field">
+                <span>Gemini API key</span>
+                <input id="setGeminiKey" type="password" spellcheck="false" autocomplete="off" placeholder="AIza...">
+              </label>
+              <div class="field">
+                <label for="setGeminiModel"><span>Model</span></label>
+                <div class="input-with-btn">
+                  <input id="setGeminiModel" list="geminiModels" spellcheck="false" autocomplete="off" placeholder="gemini-3.1-flash-lite">
+                  <button type="button" class="mini-btn" id="testGeminiBtn">Test</button>
+                </div>
+                <datalist id="geminiModels">
+                  <option value="gemini-3.1-flash-lite"></option>
+                  <option value="gemini-flash-lite-latest"></option>
+                  <option value="gemini-2.5-flash-lite"></option>
+                  <option value="gemini-3.5-flash-lite"></option>
+                  <option value="gemini-2.5-flash"></option>
+                </datalist>
+              </div>
+            </div>
+            <p class="field-hint" id="geminiHint">Get a free key at <code>aistudio.google.com/apikey</code>, paste it here and press Test. The key is stored only in this browser and sent directly to Google. If the chosen model is unavailable, ULTRON automatically tries the fallback models.</p>
+          </div>
+
+          <div class="provider-block" data-provider="ollama" hidden>
+            <div class="field-grid two">
+              <label class="field">
+                <span>Ollama URL</span>
+                <input id="setOllamaUrl" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:11434">
+              </label>
+              <div class="field">
+                <label for="setOllamaModel"><span>Model</span></label>
+                <div class="input-with-btn">
+                  <input id="setOllamaModel" list="ollamaModels" spellcheck="false" autocomplete="off" placeholder="qwen3.5:4b">
+                  <button type="button" class="mini-btn" id="detectModelsBtn">Scan</button>
+                </div>
+                <datalist id="ollamaModels"></datalist>
+              </div>
+            </div>
+            <p class="field-hint" id="ollamaHint">Private: prompts go only to your computer. Use Scan to list installed models, or run <code>ollama pull qwen3.5:4b</code> in a terminal.</p>
+          </div>
+
+          <div class="provider-block" data-provider="openai" hidden>
+            <div class="field-grid two">
+              <label class="field">
+                <span>Base URL</span>
+                <input id="setOpenaiUrl" spellcheck="false" autocomplete="off" placeholder="https://api.openai.com/v1">
+              </label>
+              <label class="field">
+                <span>Model</span>
+                <input id="setOpenaiModel" spellcheck="false" autocomplete="off" placeholder="gpt-4o-mini">
+              </label>
+            </div>
+            <label class="field">
+              <span>API key</span>
+              <input id="setOpenaiKey" type="password" spellcheck="false" autocomplete="off" placeholder="sk-…">
+            </label>
+            <p class="field-hint">The key is stored only in this browser's local storage and sent directly to the endpoint above. Use a restricted key and never share this device profile.</p>
+          </div>
+
+          <div class="provider-block" data-provider="offline" hidden>
+            <p class="field-hint">Local commands still work: “add task…”, “complete…”, “brief me”, “weather”, “start a 25 minute focus session”, “open github”, “search for…”. General questions need an AI core.</p>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3><span>03</span> Voice &amp; sound</h3>
+          <div class="field-grid two">
+            <label class="field">
+              <span>Speech language</span>
+              <select id="setVoiceLang">
+                <option value="en-IN">English (India)</option>
+                <option value="en-US">English (United States)</option>
+                <option value="en-GB">English (United Kingdom)</option>
+                <option value="en-AU">English (Australia)</option>
+              </select>
+            </label>
+            <div class="toggle-stack">
+              <label class="toggle-row"><input type="checkbox" id="setSpeak"><span class="toggle-ui" aria-hidden="true"></span><span>Speak replies aloud</span></label>
+              <label class="toggle-row"><input type="checkbox" id="setChime"><span class="toggle-ui" aria-hidden="true"></span><span>Play notification sounds</span></label>
+              <label class="toggle-row"><input type="checkbox" id="setNotify"><span class="toggle-ui" aria-hidden="true"></span><span>Desktop notifications</span></label>
+            </div>
+          </div>
+          <p class="field-hint">Voice input uses your browser's speech recognition (Chrome or Edge work best) and asks for microphone access the first time. On a remote server, microphone access requires HTTPS. Desktop notifications need permission from your browser — click the bell in the top bar (or save here) to allow them.</p>
+        </section>
+
+        <section class="settings-section">
+          <h3><span>04</span> Shortcuts &amp; add-ons</h3>
+          <p class="field-hint edit-intro">Make the launcher and quick links your own. Changes are saved in this browser and override <code>config.js</code>; the reset button below brings the defaults back.</p>
+
+          <div class="edit-group">
+            <div class="edit-group-head">
+              <span>Launcher tiles</span>
+              <button type="button" class="mini-btn" id="addTileBtn">+ Add tile</button>
+            </div>
+            <div class="edit-list" id="tileEditor"></div>
+            <p class="field-hint">Desktop apps run through the local bridge and use its fixed allow-list. Pick <b>Website link</b> for any other shortcut; it opens in a new tab. For a desktop app, the link is an optional fallback used when the bridge is offline.</p>
+          </div>
+
+          <div class="edit-group">
+            <div class="edit-group-head">
+              <span>Quick links</span>
+              <button type="button" class="mini-btn" id="addLinkBtn">+ Add link</button>
+            </div>
+            <div class="edit-list" id="linkEditor"></div>
+            <p class="field-hint">Say or type “open <i>name</i>” to open a quick link, e.g. “open github”. Names are case-insensitive.</p>
+          </div>
+
+          <div class="toggle-stack edit-toggles">
+            <label class="toggle-row"><input type="checkbox" id="setAddonLauncher"><span class="toggle-ui" aria-hidden="true"></span><span>Show the app launcher dock</span></label>
+            <label class="toggle-row"><input type="checkbox" id="setAddonQuick"><span class="toggle-ui" aria-hidden="true"></span><span>Show quick command chips in Daily Briefing</span></label>
+          </div>
+        </section>
+      </div>
+
+      <footer class="settings-foot">
+        <button type="button" class="text-btn danger" id="resetSettingsBtn">Reset to defaults</button>
+        <div class="foot-actions">
+          <button type="button" class="ghost-btn" id="cancelSettingsBtn">Cancel</button>
+          <button type="submit" class="primary-btn">Save changes</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
