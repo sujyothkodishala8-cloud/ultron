@@ -28,7 +28,7 @@
     owner: "",
     location: { name: "", code: "", latitude: null, longitude: null, timezone: "auto" },
     provider: "gemini",
-    gemini: { apiKey: "", model: "gemini-3.1-flash-lite", fallbackModels: ["gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash"] },
+    gemini: { apiKey: "", model: "gemini-3.1-flash-lite", fallbackModels: ["gemini-flash-lite-latest", "gemini-3.5-flash-lite"] },
     ollama: { baseUrl: "http://127.0.0.1:11434", model: "qwen3.5:4b" },
     openai: { baseUrl: "https://api.openai.com/v1", apiKey: "", model: "gpt-4o-mini" },
     voice: { language: "en-IN", speakReplies: true, soundEffects: true },
@@ -121,6 +121,11 @@
   var fileCfg = deepMerge(DEFAULTS, window.ULTRON_CONFIG || {});
   var savedCfg = load(KEY.config, null);
   var cfg = savedCfg ? deepMerge(fileCfg, savedCfg) : deepMerge(DEFAULTS, {});
+
+  // A blank saved key must never switch off the built-in shared key from config.js,
+  // so every visitor can chat out of the box (Settings can still override it).
+  function builtinGeminiKey() { return ((fileCfg.gemini && fileCfg.gemini.apiKey) || "").trim(); }
+  if (!((cfg.gemini && cfg.gemini.apiKey) || "").trim()) cfg.gemini.apiKey = builtinGeminiKey();
 
   function persistConfig() { save(KEY.config, cfg); }
   function resetConfig() {
@@ -2538,12 +2543,42 @@
       var model = models[idx];
       var url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) +
         ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(key);
-      return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctrl.signal })
+      /* Retry the next fallback model when a model is retired (404), overloaded
+         (429 / 5xx) or never answers; only retry while nothing was streamed yet. */
+      var attemptCtrl = new AbortController();
+      var attemptTimer = 0;
+      function stopAttempt() { clearTimeout(attemptTimer); ctrl.signal.removeEventListener("abort", onGlobalAbort); }
+      function onGlobalAbort() { try { attemptCtrl.abort(); } catch (e) {} }
+      ctrl.signal.addEventListener("abort", onGlobalAbort);
+      if (ctrl.signal.aborted) onGlobalAbort();
+      else attemptTimer = setTimeout(function () { try { attemptCtrl.abort(); } catch (e) {} }, 25000);
+      function nextOrThrow(err) {
+        stopAttempt();
+        if (ctrl.signal.aborted) {
+          if (err && err.name === "AbortError") throw err;
+          var abortErr = new Error("Aborted");
+          abortErr.name = "AbortError";
+          throw abortErr;
+        }
+        if ((!err || err.retryable !== false) && !full.trim() && idx + 1 < models.length) return attempt(idx + 1);
+        throw err;
+      }
+      return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: attemptCtrl.signal })
         .then(function (res) {
-          if (res.status === 404) return attempt(idx + 1); /* model retired or not enabled for this key: try the next one */
-          if (!res.ok) {
-            return res.text().then(function (t) { throw new Error(geminiHttpError("Gemini HTTP " + res.status, t)); });
+          if (res.status === 404 || res.status === 429 || res.status >= 500) {
+            return res.text().catch(function () { return ""; }).then(function (t) {
+              return nextOrThrow(new Error(geminiHttpError("Gemini HTTP " + res.status, t)));
+            });
           }
+          if (!res.ok) {
+            return res.text().then(function (t) {
+              var e = new Error(geminiHttpError("Gemini HTTP " + res.status, t));
+              e.retryable = false;
+              throw e;
+            });
+          }
+          /* The 25 s timer keeps running until the first bit of text arrives, so a
+             response that stalls before answering also falls back to the next model. */
           var ct = (res.headers.get("content-type") || "").toLowerCase();
           if (ct.indexOf("text/event-stream") === -1 || !res.body) {
             return res.json().then(function (data) {
@@ -2552,7 +2587,8 @@
                 if (data && data.error) throw new Error(geminiHttpError("Gemini error", JSON.stringify(data)));
                 throw new Error("Gemini returned an empty reply.");
               }
-              full = txt; setStreamText(full); completeStreamReply(full);
+              clearTimeout(attemptTimer);
+              full = txt; setStreamText(full); stopAttempt(); completeStreamReply(full);
             });
           }
           var reader = res.body.getReader();
@@ -2567,7 +2603,7 @@
             try { obj = JSON.parse(payload); } catch (e) { return; }
             if (obj.error) throw new Error(geminiHttpError("Gemini error", payload));
             var piece = geminiText(obj);
-            if (piece) { full += piece; setStreamText(full); }
+            if (piece) { clearTimeout(attemptTimer); full += piece; setStreamText(full); }
           }
           function pump() {
             return reader.read().then(function (r) {
@@ -2581,8 +2617,13 @@
           }
           return pump().then(function () {
             if (!full.trim()) throw new Error("Gemini returned an empty reply.");
-            completeStreamReply(full);
+            stopAttempt(); completeStreamReply(full);
           });
+        })
+        .catch(function (err) {
+          /* Network failure, or the 25 s first-response timeout -> try the next model. */
+          if (ctrl.signal.aborted) { stopAttempt(); throw err; }
+          return nextOrThrow(err);
         });
     }
 
@@ -2862,7 +2903,9 @@
     syncProviderBlocks();
     el.setGeminiKey.value = (cfg.gemini && cfg.gemini.apiKey) || "";
     el.setGeminiModel.value = (cfg.gemini && cfg.gemini.model) || DEFAULTS.gemini.model;
-    el.geminiHint.textContent = "Get a free key at aistudio.google.com/apikey, paste it here and press Test. The key is stored only in this browser and sent directly to Google. If the chosen model is unavailable, ULTRON automatically tries fallback models.";
+    el.geminiHint.textContent = builtinGeminiKey()
+      ? "A built-in shared key is active, so chat works out of the box for everyone. Paste your own key here and press Test to use your own quota instead; replacing or clearing it still keeps the shared key. Fallback models are tried automatically if the chosen model is unavailable."
+      : "Get a free key at aistudio.google.com/apikey, paste it here and press Test. The key is stored only in this browser and sent directly to Google. If the chosen model is unavailable, ULTRON automatically tries fallback models.";
     el.setOllamaUrl.value = cfg.ollama.baseUrl || DEFAULTS.ollama.baseUrl;
     el.setOllamaModel.value = cfg.ollama.model || DEFAULTS.ollama.model;
     el.setOpenaiUrl.value = cfg.openai.baseUrl || DEFAULTS.openai.baseUrl;
@@ -2955,7 +2998,7 @@
     next.owner = el.setName.value.trim().slice(0, 40) || DEFAULTS.owner;
     next.provider = ["gemini", "ollama", "openai", "offline"].indexOf(el.setProvider.value) >= 0 ? el.setProvider.value : "gemini";
     next.gemini = {
-      apiKey: el.setGeminiKey.value.trim(),
+      apiKey: el.setGeminiKey.value.trim() || builtinGeminiKey(),
       model: el.setGeminiModel.value.trim() || DEFAULTS.gemini.model,
       fallbackModels: (cfg.gemini && cfg.gemini.fallbackModels) || DEFAULTS.gemini.fallbackModels
     };

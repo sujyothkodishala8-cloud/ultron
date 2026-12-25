@@ -56,21 +56,30 @@ answer itself is remembered per browser (`ultronSetupV1`) and **Reset to default
 
 ## Connect Gemini (default AI provider)
 
+**Chat is ready out of the box.** Each dashboard ships with its own built-in Gemini key in
+`config.js` (`gemini.apiKey`), so Google Gemini is the default provider and anyone who opens
+the local link or the GitHub Pages site can type a question straight away - no key entry
+needed. The built-in key is public (it is part of a static web page), so treat it as shared:
+if it is ever abused or runs out of quota, replace or rotate it at
+<https://aistudio.google.com/apikey>.
+
+To use **your own** key instead:
+
 1. Get a free API key from Google AI Studio: <https://aistudio.google.com/apikey>
 2. In the dashboard, click the **gear icon** (top right) → **02 AI Core**.
-3. Provider is already **Google Gemini**. Paste the key into **Gemini API key**.
-4. Press **Test** — it checks the key and model and tells you if anything is wrong.
+3. Provider is already **Google Gemini**. Paste your key into **Gemini API key**.
+4. Press **Test** - it checks the key and model and tells you if anything is wrong.
 5. Press **Save changes**. The vital changes to `GEMINI READY`.
 
-The key is stored only in this browser profile and sent directly to Google's
-`generativelanguage.googleapis.com` endpoint. It is never written to this folder unless you
-choose to put it in `config.js` yourself.
+Keys entered in Settings live only in this browser profile and are sent directly to Google's
+`generativelanguage.googleapis.com` endpoint. Clearing the field, or having an older saved
+settings entry with a blank key, falls back to the built-in key in `config.js`; the built-in
+key itself is used for everyone until you change it there.
 
 - Default model: `gemini-3.1-flash-lite`.
-- If the chosen model is unavailable (HTTP 404), ULTRON automatically retries with
-  `gemini-flash-lite-latest`, `gemini-2.5-flash-lite`, `gemini-3.5-flash-lite`, `gemini-2.5-flash`.
-- You can also hard-code the key in `config.js` → `gemini.apiKey` (less private, since it sits
-  in a file on disk).
+- If the chosen model is retired (HTTP 404), overloaded (HTTP 429 / 5xx), fails to connect,
+  or stalls for 25 seconds before any text arrives, ULTRON automatically retries the next model:
+  `gemini-flash-lite-latest`, then `gemini-3.5-flash-lite`.
 
 ## Other AI providers
 
@@ -78,7 +87,7 @@ In settings → **Provider** you can switch between:
 
 | Provider | Notes |
 | --- | --- |
-| **Google Gemini** | Cloud, needs a free API key (above). |
+| **Google Gemini** | Cloud, default - uses the built-in key out of the box (or your own, above). |
 | **Local Ollama** | Fully private, runs on this PC. Default `http://127.0.0.1:11434`, model `qwen3.5:4b`. Use **Scan** to list installed models. If the browser reports a connection/CORS error, restart Ollama with `OLLAMA_ORIGINS=*` (or `OLLAMA_ORIGINS=http://localhost:8081`). |
 | **OpenAI-compatible API** | Any `/chat/completions` endpoint (OpenAI, OpenRouter, Groq, LM Studio, …). Needs base URL, model and key. |
 | **Offline** | No AI at all — local commands still work. |
@@ -200,9 +209,12 @@ switches). Other keys: `ultronTasksV1`, `ultronAgendaV1`, `ultronStatsV1`,
 
 - No analytics, telemetry or external scripts beyond Google Fonts (with system fallbacks).
 - Network calls: Open-Meteo (weather + city search), Google Fonts, and whichever AI provider
-  you enable.
+  you enable. Gemini is enabled by default with the built-in shared key in `config.js`, so
+  chat prompts go to Google unless you switch to Ollama or Offline in Settings.
 - Chat history and tasks never leave this browser unless they are included in a prompt you
   send to a cloud AI provider.
+- The built-in Gemini key in `config.js` is public by design (it ships with the static site).
+  Never put a secret key you want to keep private in this folder.
 
 ## Troubleshooting
 
