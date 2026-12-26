@@ -519,8 +519,8 @@
   }
 
   function initVoiceVital() {
-    var sr = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-    var tts = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+    var sr = androidHasSpeech() || !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    var tts = androidHasTts() || ("speechSynthesis" in window && "SpeechSynthesisUtterance" in window);
     if (sr && tts) setVital(el.vitalVoice, el.voiceValue, el.voiceBar, el.voiceSub, "good", "READY", 100, "Speech in · speech out");
     else if (tts) setVital(el.vitalVoice, el.voiceValue, el.voiceBar, el.voiceSub, "warn", "OUTPUT ONLY", 55, "Speech out only · use Chrome or Edge for voice input");
     else if (sr) setVital(el.vitalVoice, el.voiceValue, el.voiceBar, el.voiceSub, "warn", "INPUT ONLY", 55, "Speech in only · replies stay on screen");
@@ -758,8 +758,49 @@
     timer: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"><circle cx="12" cy="13.2" r="7.6" stroke="currentColor" stroke-width="1.7"/><path d="M12 9.4v4l2.6 1.8M9.4 3.4h5.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     system: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none"><rect x="3.6" y="5.4" width="16.8" height="11.2" rx="1.8" stroke="currentColor" stroke-width="1.7"/><path d="M9 20h6M12 16.8V20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
   };
-  function notifSupported() { return typeof window.Notification === "function"; }
-  function notifPermission() { try { return notifSupported() ? Notification.permission : "unsupported"; } catch (e) { return "unsupported"; } }
+  /* Native Android notification bridge (system tray alerts). Absent in desktop browsers. */
+  var ANDROID_NOTIFY = (function () {
+    try {
+      var b = window.AndroidNotify;
+      return (b && typeof b.notify === "function") ? b : null;
+    } catch (e) { return null; }
+  })();
+  var nativeNotifPerm = "default";
+  var nativeNotifWaiters = [];
+  if (ANDROID_NOTIFY) { try { nativeNotifPerm = String(ANDROID_NOTIFY.permission() || "default"); } catch (e) { nativeNotifPerm = "default"; } }
+  window.__androidNotify = function (event, state) {
+    if (event !== "permission") return;
+    var prev = nativeNotifPerm;
+    nativeNotifPerm = String(state || "denied");
+    var waiters = nativeNotifWaiters.splice(0, nativeNotifWaiters.length);
+    for (var i = 0; i < waiters.length; i++) { try { waiters[i](nativeNotifPerm); } catch (e) {} }
+    if (nativeNotifPerm !== prev && typeof renderNotifications === "function") { try { renderNotifications(); } catch (e) {} }
+  };
+  function notifSupported() { return !!ANDROID_NOTIFY || typeof window.Notification === "function"; }
+  function notifPermission() {
+    if (ANDROID_NOTIFY) return nativeNotifPerm;
+    try { return typeof window.Notification === "function" ? Notification.permission : "unsupported"; } catch (e) { return "unsupported"; }
+  }
+  function notifRequestPermission(cb) {
+    if (ANDROID_NOTIFY) {
+      if (cb) nativeNotifWaiters.push(cb);
+      try { ANDROID_NOTIFY.requestPermission(); }
+      catch (e) {
+        nativeNotifWaiters = [];
+        if (cb) cb("denied");
+      }
+      return;
+    }
+    if (typeof window.Notification !== "function") { if (cb) cb("unsupported"); return; }
+    try {
+      var p = Notification.requestPermission(function (perm) { if (cb) cb(perm || Notification.permission); });
+      if (p && p.then) p.then(function (perm) { if (cb) cb(perm || Notification.permission); }).catch(function () {});
+    } catch (e) { if (cb) cb("denied"); }
+  }
+  function notifCancelAll() {
+    if (!ANDROID_NOTIFY) return;
+    try { if (typeof ANDROID_NOTIFY.cancelAll === "function") ANDROID_NOTIFY.cancelAll(); } catch (e) {}
+  }
   function saveNotifs() { save(KEY.notifications, state.notifications.slice(0, 40)); }
   function unreadCount() { return state.notifications.filter(function (n) { return !n.read; }).length; }
 
@@ -774,10 +815,14 @@
     toast(item.title + (item.body ? " — " + item.body : ""));
     playFx("notify");
     if (notifPermission() === "granted" && !(cfg.notify && cfg.notify.desktop === false)) {
-      try {
-        var d = new Notification(item.title, { body: item.body, tag: "ultron-" + item.kind + "-" + item.id, silent: true, icon: "./icon.svg" });
-        d.onclick = function () { try { window.focus(); d.close(); } catch (e) {} };
-      } catch (e) { /* some browsers only allow notifications from a service worker */ }
+      if (ANDROID_NOTIFY) {
+        try { ANDROID_NOTIFY.notify(item.title, item.body, "ultron-" + item.kind + "-" + item.id); } catch (e) {}
+      } else {
+        try {
+          var d = new Notification(item.title, { body: item.body, tag: "ultron-" + item.kind + "-" + item.id, silent: true, icon: "./icon.svg" });
+          d.onclick = function () { try { window.focus(); d.close(); } catch (e) {} };
+        } catch (e) { /* some browsers only allow notifications from a service worker */ }
+      }
     }
     return item;
   }
@@ -795,7 +840,7 @@
     el.notifyPerm.classList.toggle("is-blocked", perm === "denied" || perm === "unsupported");
     el.notifyPerm.textContent = perm === "granted" ? "DESKTOP ALERTS · ON" : perm === "denied" ? "DESKTOP ALERTS · BLOCKED" : perm === "unsupported" ? "DESKTOP ALERTS · UNSUPPORTED" : "DESKTOP ALERTS · OFF";
     if (perm === "granted") { el.notifyEnable.textContent = "Send test alert"; el.notifyEnable.disabled = false; }
-    else if (perm === "denied") { el.notifyEnable.textContent = "Blocked — allow in browser site settings"; el.notifyEnable.disabled = true; }
+    else if (perm === "denied") { el.notifyEnable.textContent = ANDROID_NOTIFY ? "Blocked — allow notifications in Android settings" : "Blocked — allow in browser site settings"; el.notifyEnable.disabled = true; }
     else if (perm === "unsupported") { el.notifyEnable.textContent = "Not supported in this browser"; el.notifyEnable.disabled = true; }
     else { el.notifyEnable.textContent = "Enable desktop alerts"; el.notifyEnable.disabled = false; }
     if (!state.notifications.length) {
@@ -811,11 +856,11 @@
   }
   function enableDesktopAlerts() {
     if (!notifSupported()) { toast("This browser does not support desktop notifications.", "bad"); return; }
-    if (Notification.permission === "granted") {
+    if (notifPermission() === "granted") {
       pushNotification({ kind: "test", title: "Desktop alerts are working", body: "ULTRON will notify you here about agenda blocks, timers and battery." });
       return;
     }
-    if (Notification.permission === "denied") { toast("Desktop alerts are blocked. Allow notifications for this site in your browser settings.", "bad"); return; }
+    if (notifPermission() === "denied") { toast(ANDROID_NOTIFY ? "Desktop alerts are blocked. Allow notifications for this app in Android settings." : "Desktop alerts are blocked. Allow notifications for this site in your browser settings.", "bad"); return; }
     var handled = false;
     function done(perm) {
       if (handled) return;
@@ -826,10 +871,7 @@
         pushNotification({ kind: "test", title: "Desktop alerts enabled", body: "ULTRON will now notify you about agenda blocks, timers and low battery." });
       } else toast("Desktop alerts were not allowed. In-app notifications still work.", "bad");
     }
-    try {
-      var p = Notification.requestPermission(done);
-      if (p && p.then) p.then(done).catch(function () {});
-    } catch (e) { toast("Could not ask for notification permission.", "bad"); }
+    notifRequestPermission(done);
   }
   function openNotifyPopover() {
     closeNotifyPopover();
@@ -1606,6 +1648,92 @@
   var recognition = null;
   var listenActive = false;
 
+  /* Native Android voice bridge (SpeechRecognizer in + TextToSpeech out).
+     Present only inside the Android app; desktop browsers keep the Web Speech API. */
+  var ANDROID_VOICE = (function () {
+    try {
+      var b = window.AndroidVoice;
+      return (b && typeof b.startListening === "function") ? b : null;
+    } catch (e) { return null; }
+  })();
+  var androidListen = { active: false, finalText: "", hadError: false, sawStart: false };
+  var androidTts = { seq: 0, activeId: 0, onEnd: null, guard: null };
+
+  function androidHasSpeech() {
+    if (!ANDROID_VOICE) return false;
+    try { return !!ANDROID_VOICE.hasSpeechRecognition(); } catch (e) { return false; }
+  }
+  function androidHasTts() {
+    if (!ANDROID_VOICE) return false;
+    try { return !!ANDROID_VOICE.hasTts(); } catch (e) { return false; }
+  }
+  function androidFinishTts(id) {
+    if (!id || id !== androidTts.activeId) return;
+    androidTts.activeId = 0;
+    if (androidTts.guard) { clearInterval(androidTts.guard); androidTts.guard = null; }
+    var cb = androidTts.onEnd; androidTts.onEnd = null;
+    if (cb) cb();
+  }
+  function finishAndroidListening() {
+    androidListen.active = false;
+    listenActive = false;
+    state.listening = false;
+    el.consoleMic.classList.remove("is-active");
+    if (state.orbState === "listening") setOrbState(state.speaking ? "speaking" : "idle");
+    updateConsoleSub();
+    var said = androidListen.finalText.trim();
+    var heard = androidListen.sawStart;
+    var bad = androidListen.hadError;
+    androidListen.finalText = "";
+    if (said) {
+      el.promptInput.value = "";
+      autoGrowInput();
+      handleUserMessage(said, { voice: true });
+    } else if (!bad && heard) {
+      toast("I did not catch that. Try again.", "");
+    }
+  }
+  window.__androidVoice = function (event, payloadJson) {
+    var p = {};
+    try { p = JSON.parse(payloadJson || "{}") || {}; } catch (e) { p = {}; }
+    if (event === "ttsstart" || event === "ttsend") {
+      if (event === "ttsend") androidFinishTts(p.id);
+      return;
+    }
+    if (!androidListen.active) return;
+    if (event === "start") {
+      androidListen.sawStart = true;
+      listenActive = true; state.listening = true;
+      setOrbState("listening");
+      el.consoleMic.classList.add("is-active");
+      el.consoleSub.textContent = "Listening...";
+      playFx("listen");
+    } else if (event === "partial") {
+      el.promptInput.value = ((androidListen.finalText + " " + (p.text || "")).replace(/\s+/g, " ")).trim();
+      autoGrowInput();
+    } else if (event === "result") {
+      androidListen.finalText = String(p.text || "");
+      el.promptInput.value = androidListen.finalText;
+      autoGrowInput();
+    } else if (event === "error") {
+      var code = p.code || "unknown";
+      if (code === "aborted") return;
+      androidListen.hadError = true;
+      var msg = code === "not-allowed"
+        ? "Microphone access is blocked. Allow Microphone for this app in Android Settings, then try again."
+        : code === "no-speech" ? "I did not hear anything. Tap the orb and try again."
+        : code === "network" ? "Speech recognition needs an internet connection."
+        : code === "audio-capture" ? "No microphone was found on this device."
+        : code === "unavailable" ? "Speech recognition is not available on this device."
+        : code === "busy" ? "Voice input is busy. Try again in a moment."
+        : "Voice input stopped (" + code + ").";
+      toast(msg, "bad");
+      if (code === "not-allowed") el.consoleSub.textContent = "Microphone blocked - allow it in Android Settings";
+    } else if (event === "end") {
+      finishAndroidListening();
+    }
+  };
+
   function loadVoices() { try { voices = synth ? (synth.getVoices() || []) : []; } catch (e) { voices = []; } }
   if (synth) {
     loadVoices();
@@ -1640,10 +1768,22 @@
   function speak(text, onEnd) {
     var doneCalled = false;
     function done() { if (doneCalled) return; doneCalled = true; state.speaking = false; if (onEnd) onEnd(); }
-    if (!speechEnabled() || !synth) { done(); return; }
+    if (!speechEnabled()) { done(); return; }
     var say = cleanForSpeech(text);
     if (!say) { done(); return; }
     if (say.length > 950) say = say.slice(0, 950) + " ... The rest is on screen.";
+    if (androidHasTts()) {
+      var id = ++androidTts.seq;
+      androidTts.activeId = id;
+      androidTts.onEnd = done;
+      state.speaking = true;
+      if (androidTts.guard) clearInterval(androidTts.guard);
+      /* safety net: release the orb if the TTS engine never reports back */
+      androidTts.guard = setInterval(function () { androidFinishTts(id); }, 120000);
+      try { ANDROID_VOICE.speak(say, cfg.voice.language || "en-IN", 1.03, 0.9, id); } catch (e) { androidFinishTts(id); }
+      return;
+    }
+    if (!synth) { done(); return; }
     try { synth.cancel(); } catch (e) {}
     var u = new SpeechSynthesisUtterance(say);
     u.lang = cfg.voice.language || "en-IN";
@@ -1661,6 +1801,12 @@
     }, 700);
   }
   function stopSpeaking() {
+    if (ANDROID_VOICE) {
+      androidTts.activeId = 0;
+      if (androidTts.guard) { clearInterval(androidTts.guard); androidTts.guard = null; }
+      androidTts.onEnd = null;
+      try { ANDROID_VOICE.stopSpeaking(); } catch (e) {}
+    }
     if (synth) { try { synth.cancel(); } catch (e) {} }
     state.speaking = false;
     if (state.orbState === "speaking") setOrbState("idle");
@@ -1681,7 +1827,27 @@
     orb.setState(s);
   }
 
+  function startAndroidListening() {
+    if (listenActive || state.listening || androidListen.active) return;
+    ensureAudio();
+    openConsole();
+    stopSpeaking();
+    androidListen.active = true;
+    androidListen.finalText = "";
+    androidListen.hadError = false;
+    androidListen.sawStart = false;
+    listenActive = true; state.listening = true;
+    el.consoleSub.textContent = "Starting microphone...";
+    try {
+      ANDROID_VOICE.startListening(cfg.voice.language || "en-IN");
+    } catch (e) {
+      androidListen.active = false; listenActive = false; state.listening = false;
+      updateConsoleSub();
+      toast("Voice input could not start.", "bad");
+    }
+  }
   function startListening() {
+    if (ANDROID_VOICE) { startAndroidListening(); return; }
     if (!SR) {
       openConsole();
       toast("Voice input is not supported in this browser. Use Chrome or Edge, or type below.", "bad");
@@ -1748,6 +1914,16 @@
     }
   }
   function stopListening() {
+    if (androidListen.active) {
+      androidListen.active = false;
+      androidListen.finalText = "";
+      try { ANDROID_VOICE.stopListening(); } catch (e) {}
+      listenActive = false; state.listening = false;
+      el.consoleMic.classList.remove("is-active");
+      if (state.orbState === "listening") setOrbState("idle");
+      updateConsoleSub();
+      return;
+    }
     if (recognition) {
       try { recognition.onend = null; recognition.onerror = null; recognition.abort(); } catch (e) {}
     }
@@ -2154,6 +2330,7 @@
     if (/^(clear|dismiss) (all )?notifications$/.test(t)) {
       state.notifications = [];
       saveNotifs(); renderNotifications();
+      notifCancelAll();
       return { text: "Notifications cleared.", speak: true };
     }
     if (/^(enable|turn on|allow) (desktop |browser )?(notifications|alerts)$/.test(t)) {
@@ -2307,7 +2484,7 @@
   }
   function speakOut(text, opts) {
     opts = opts || {};
-    if (opts.speak === false || !speechEnabled() || !synth) {
+    if (opts.speak === false || !speechEnabled() || (!synth && !androidHasTts())) {
       if (state.orbState === "speaking" || state.orbState === "thinking") setOrbState("idle");
       return;
     }
@@ -2986,10 +3163,7 @@
     if (locChanged) ensureWeather(true); else ensureWeather(false);
     // turning desktop alerts on from settings asks the browser once
     if (cfg.notify && cfg.notify.desktop !== false && notifPermission() === "default") {
-      try {
-        var p = Notification.requestPermission(function () { renderNotifications(); });
-        if (p && p.then) p.then(function () { renderNotifications(); }).catch(function () {});
-      } catch (e) {}
+      notifRequestPermission(function () { renderNotifications(); });
     }
   }
 
@@ -3154,6 +3328,7 @@
     el.notifyClear.addEventListener("click", function () {
       state.notifications = [];
       saveNotifs();
+      notifCancelAll();
       renderNotifications();
       toast("Notifications cleared.");
     });
